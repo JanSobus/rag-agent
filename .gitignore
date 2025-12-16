@@ -1,0 +1,17 @@
+.env
+.venv
+.pytest_cache
+__pycache__
+.claude
+CLAUDE.md
+.env
+/brief
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+.eggs/
+.uv_cache/
+.ruff_cache/
+*.ipynb

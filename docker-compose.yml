@@ -1,0 +1,65 @@
+name: rag-agent
+
+
+services:
+  # PostgreSQL with PGVector
+  postgres:
+    image: pgvector/pgvector:pg15
+    container_name: rag_postgres
+    environment:
+      POSTGRES_USER: raguser
+      POSTGRES_PASSWORD: ragpass123
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./src/rag_agent/sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U raguser"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # RAG Agent
+  rag-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rag_agent
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://raguser:ragpass123@postgres:5432/postgres
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      LOG_LEVEL: INFO
+    volumes:
+      - ./documents:/app/documents
+      - ./.env:/app/.env
+    command: ["uv", "run", "rag-cli"]
+    stdin_open: true
+    tty: true
+
+  # Optional: Document ingestion service
+  ingestion:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rag_ingestion
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://raguser:ragpass123@postgres:5432/postgres
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      LLM_CHOICE: ${LLM_CHOICE:-gpt-4o-mini}
+    volumes:
+      - ./documents:/app/documents
+      - ./.env:/app/.env
+    command: ["uv", "run", "rag-ingest", "--documents", "/app/documents"]
+    profiles:
+      - ingestion
+
+volumes:
+  postgres_data:
